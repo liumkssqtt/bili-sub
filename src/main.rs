@@ -1,5 +1,6 @@
 use clap::Parser;
 mod cli;
+mod config;
 mod error;
 
 fn main() {
