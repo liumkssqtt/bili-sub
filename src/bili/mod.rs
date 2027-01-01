@@ -1,5 +1,6 @@
 
 pub mod view;
+pub mod wbi;
 pub mod client;
 
 
