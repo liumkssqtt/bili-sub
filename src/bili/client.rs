@@ -20,14 +20,33 @@ impl Client {
             .header("Cookie", &self.cookie)
             .send()
             .await?;
-        let v: serde_json::Value = resp.json().await?;
-        let code = v.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
+        // 风控/拦截可能返回 HTML 挑战页而非 JSON，先看状态码再解析
+        let status = resp.status();
+        let v: serde_json::Value = match resp.json().await {
+            Ok(v) => v,
+            Err(_) => {
+                return Err(match status.as_u16() {
+                    412 | 403 => crate::error::Error::with_hint(
+                        format!("触发B站风控（HTTP {}，返回非 JSON）", status.as_u16()),
+                        "请稍后再试，或更换网络环境",
+                    ),
+                    other => crate::error::Error::new(format!(
+                        "B站接口返回非 JSON 响应（HTTP {}）",
+                        other
+                    )),
+                })
+            }
+        };
+        let code = v.get("code").and_then(|c| c.as_i64());
         match code {
-            0 => Ok(v),
-            -101 => Err(crate::error::Error::with_hint("未登录或 cookie 失效", "请更新 SESSDATA（获取方法见 README）")),
-            -404 => Err(crate::error::Error::new("视频不存在（code -404）")),
-            -412 => Err(crate::error::Error::with_hint("触发B站风控（code -412）", "请稍后再试，或更换网络环境")),
-            other => {
+            Some(0) => Ok(v),
+            None => Err(crate::error::Error::new(
+                "B站接口返回中没有 code 字段（响应结构可能已变）",
+            )),
+            Some(-101) => Err(crate::error::Error::with_hint("未登录或 cookie 失效", "请更新 SESSDATA（获取方法见 README）")),
+            Some(-404) => Err(crate::error::Error::new("视频不存在（code -404）")),
+            Some(-412) => Err(crate::error::Error::with_hint("触发B站风控（code -412）", "请稍后再试，或更换网络环境")),
+            Some(other) => {
                 let msg = v.get("message").and_then(|m| m.as_str()).unwrap_or("未知错误");
                 Err(crate::error::Error::new(format!("B站接口返回 code {}: {}", other, msg)))
             }
