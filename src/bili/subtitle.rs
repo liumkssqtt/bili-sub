@@ -29,9 +29,14 @@ pub fn pick<'a>(tracks: &'a [Track], lang: Option<&str>) -> Option<&'a Track> {
     tracks.first()
 }
 
-/// WBI 签名请求 player/wbi/v2，返回字幕轨列表。
-pub async fn list_tracks(client: &Client, aid: i64, cid: i64) -> Result<Vec<Track>> {
-    let (img, sub) = wbi::fetch_keys(client).await?;
+/// WBI 签名请求 player/wbi/v2，返回字幕轨列表。keys 由调用方获取一次复用（密钥约每天轮换）。
+pub async fn list_tracks(
+    client: &Client,
+    keys: &(String, String),
+    aid: i64,
+    cid: i64,
+) -> Result<Vec<Track>> {
+    let (img, sub) = keys;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

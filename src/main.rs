@@ -47,9 +47,19 @@ async fn run(args: cli::Args) -> Result<()> {
 
     let mut all_text = String::new();
     let mut saved: Vec<PathBuf> = Vec::new();
+    // WBI 密钥每进程取一次，多 P 循环复用（密钥约每天轮换，避免逐 P 重复请求触发风控）
+    let mut wbi_keys: Option<(String, String)> = None;
 
     for (i, page) in pages.iter().enumerate() {
-        let tracks = bili::subtitle::list_tracks(&client, info.aid, page.cid).await?;
+        let keys = match &wbi_keys {
+            Some(k) => k.clone(),
+            None => {
+                let k = bili::wbi::fetch_keys(&client).await?;
+                wbi_keys = Some(k.clone());
+                k
+            }
+        };
+        let tracks = bili::subtitle::list_tracks(&client, &keys, info.aid, page.cid).await?;
         if args.list {
             println!("P{} [{}] 可用字幕轨:", i + 1, page.part);
             if tracks.is_empty() {
@@ -71,15 +81,22 @@ async fn run(args: cli::Args) -> Result<()> {
         } else {
             format!("{}.{}", base_title, ext)
         };
-        let path = if args.output.is_some() && args.output.as_deref().map(|p| p.extension().is_some()).unwrap_or(false) && pages.len() == 1 {
+        // -o 是文件还是目录：多 P 一定是目录；单 P 且路径带扩展名且不是已存在目录 → 文件
+        let user_file = match &args.output {
+            Some(o) if pages.len() == 1 => {
+                o.extension().is_some() && !o.is_dir()
+            }
+            _ => false,
+        };
+        let path = if user_file {
             args.output.clone().unwrap()
         } else {
             out_dir.join(&fname)
         };
 
-        let text = if !args.refresh {
+        let text = if !args.refresh && !user_file {
             if let Some(cached) = cache::read(&path) {
-                eprintln!("P{}: 使用缓存 {}", i + 1, path.display());
+                eprintln!("P{}: 使用缓存 {}（--refresh 可强制重下）", i + 1, path.display());
                 Some(cached)
             } else {
                 None

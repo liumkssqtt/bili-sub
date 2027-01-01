@@ -52,15 +52,17 @@ pub async fn fetch_keys(client: &Client) -> Result<(String, String)> {
     let v = client
         .get_json("https://api.bilibili.com/x/web-interface/nav", &[])
         .await?;
+    parse_keys(&v).ok_or_else(|| Error::new("nav 返回缺少 wbi_img 密钥"))
+}
+
+/// 从 nav 响应解析 img/sub key。纯函数，便于测试。
+pub fn parse_keys(v: &serde_json::Value) -> Option<(String, String)> {
     let extract = |url: &str| -> Option<String> {
         url.rsplit('/').next()?.split('.').next().map(|s| s.to_string())
     };
-    let img = v["data"]["wbi_img"]["img_url"].as_str().and_then(extract);
-    let sub = v["data"]["wbi_img"]["sub_url"].as_str().and_then(extract);
-    match (img, sub) {
-        (Some(i), Some(s)) => Ok((i, s)),
-        _ => Err(Error::new("nav 返回缺少 wbi_img 密钥")),
-    }
+    let img = v["data"]["wbi_img"]["img_url"].as_str().and_then(extract)?;
+    let sub = v["data"]["wbi_img"]["sub_url"].as_str().and_then(extract)?;
+    Some((img, sub))
 }
 
 #[cfg(test)]
