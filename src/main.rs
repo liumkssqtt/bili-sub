@@ -2,6 +2,7 @@ use clap::Parser;
 mod bili;
 mod cli;
 mod config;
+mod format;
 mod error;
 
 #[tokio::main]

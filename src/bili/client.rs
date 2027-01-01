@@ -34,3 +34,23 @@ impl Client {
         }
     }
 }
+
+impl Client {
+    /// GET 一个非 B 站 API 域名的 JSON（如字幕 CDN），只带 UA/Referer，不检查 code。
+    pub async fn get_raw_json(&self, url: &str) -> Result<serde_json::Value> {
+        let resp = self
+            .http
+            .get(url)
+            .header("User-Agent", super::UA)
+            .header("Referer", super::REFERER)
+            .header("Cookie", &self.cookie)
+            .send()
+            .await?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(crate::error::Error::new(format!("下载字幕失败: HTTP {}", status)));
+        }
+        let v: serde_json::Value = resp.json().await?;
+        Ok(v)
+    }
+}
