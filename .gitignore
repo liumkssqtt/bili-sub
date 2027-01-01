@@ -1,2 +1,8 @@
 /target
 cookies*.txt
+
+# cookie/会话导出文件（含登录态，绝不提交）
+*cookies*.json
+*cookies*.txt
+sessiondata*.txt
+sessinodata*.txt
