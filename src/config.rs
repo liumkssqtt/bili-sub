@@ -11,7 +11,7 @@ pub fn config_path() -> PathBuf {
 pub fn normalize_cookie(raw: &str) -> String {
     let trimmed = raw.trim().trim_matches('"').trim_matches('\'').trim();
     trimmed
-        .split(';')
+        .split([';', ',', '\r', '\n'])
         .map(|s| s.split_whitespace().collect::<Vec<_>>().join(""))
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
@@ -90,5 +90,13 @@ mod tests {
     #[test]
     fn blank_input_yields_empty() {
         assert_eq!(normalize_cookie("  \n ;  ;"), "");
+    }
+
+    #[test]
+    fn newline_separated_without_semicolons() {
+        assert_eq!(
+            normalize_cookie("SESSDATA=abc\nbili_jct=def"),
+            "SESSDATA=abc; bili_jct=def"
+        );
     }
 }
