@@ -38,7 +38,6 @@ async fn run(args: cli::Args) -> Result<()> {
         cli::Format::Txt => "txt",
         cli::Format::Srt => "srt",
     };
-    let base_title = cache::sanitize(&info.title);
     let cache_dir = cache::cache_dir()?;
     let out_dir = args
         .output
@@ -47,6 +46,7 @@ async fn run(args: cli::Args) -> Result<()> {
 
     let mut all_text = String::new();
     let mut saved: Vec<PathBuf> = Vec::new();
+    let mut skipped = 0usize;
     // WBI 密钥每进程取一次，多 P 循环复用（密钥约每天轮换，避免逐 P 重复请求触发风控）
     let mut wbi_keys: Option<(String, String)> = None;
 
@@ -70,16 +70,28 @@ async fn run(args: cli::Args) -> Result<()> {
             }
             continue;
         }
-        let track = bili::subtitle::pick(&tracks, args.lang.as_deref()).ok_or_else(|| {
-            Error::with_hint(
-                format!("P{} 没有匹配的字幕轨", i + 1),
-                "用 --list 查看可用字幕轨；AI字幕需登录 cookie",
-            )
-        })?;
+        // 多 P 批量时个别 P 可能确实没有字幕：跳过并继续，不中断整批
+        let track = match bili::subtitle::pick(&tracks, args.lang.as_deref()) {
+            Some(t) => t,
+            None => {
+                if pages.len() > 1 && !args.list {
+                    eprintln!("P{} [{}]: 无匹配字幕轨，跳过", i + 1, page.part);
+                    skipped += 1;
+                    continue;
+                }
+                return Err(Error::with_hint(
+                    format!("P{} 没有匹配的字幕轨", i + 1),
+                    "用 --list 查看可用字幕轨；AI字幕需登录 cookie",
+                ));
+            }
+        };
+        // 多 P：用分P名命名（P01 前缀保排序）；单 P：用视频标题
         let fname = if pages.len() > 1 {
-            format!("{}-P{}.{}", base_title, i + 1, ext)
+            let part = cache::sanitize(&page.part);
+            let part = if part.is_empty() { format!("P{}", i + 1) } else { part };
+            format!("P{:02} {}.{}", i + 1, part, ext)
         } else {
-            format!("{}.{}", base_title, ext)
+            format!("{}.{}", cache::sanitize(&info.title), ext)
         };
         // -o 是文件还是目录：多 P 一定是目录；单 P 且路径带扩展名且不是已存在目录 → 文件
         let user_file = match &args.output {
@@ -141,6 +153,9 @@ async fn run(args: cli::Args) -> Result<()> {
     if !args.no_clipboard && !all_text.is_empty() {
         clip::copy(&all_text)?;
         println!("全文已复制到剪贴板（{} 字符），可直接粘贴给大模型", all_text.chars().count());
+    }
+    if skipped > 0 {
+        println!("（{} 个 P 无字幕已跳过）", skipped);
     }
     for p in &saved {
         println!("文件: {}", p.display());
