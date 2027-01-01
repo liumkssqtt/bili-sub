@@ -122,3 +122,36 @@ mod tests {
         assert!(extract_id("hello").is_err());
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+
+    #[test]
+    fn lowercase_bvid_in_url() {
+        // 用户复制时可能整串小写化? BV 号大小写敏感，但 av 前缀常被打成 AV
+        assert!(extract_id("AV170001").is_ok());
+    }
+
+    #[test]
+    fn url_with_query_and_params() {
+        assert_eq!(
+            extract_id("https://www.bilibili.com/video/BV1GJ411x7h7?p=2&t=30").unwrap(),
+            "BV1GJ411x7h7"
+        );
+    }
+
+    #[test]
+    fn bvid_followed_by_chinese_text() {
+        assert_eq!(
+            extract_id("B站 BV1GJ411x7h7 这期讲摄影").unwrap(),
+            "BV1GJ411x7h7"
+        );
+    }
+
+    #[test]
+    fn av_inside_bvid_url_not_confused() {
+        // BV号里不含 av，但 "renew" 之类词含 "av"? 检查 find_bvid 优先
+        assert_eq!(extract_id("BV1uvav123").unwrap(), "BV1uvav123");
+    }
+}
